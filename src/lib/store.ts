@@ -220,7 +220,7 @@ const oTrial = computed(() => {
 /** Takes away what came from a file to try the app. What has been used since then stays. */
 async function dropTrial(): Promise<void> {
   const aOwn = Object.values(oDoc.value.movements).filter((oMovement) => !oMovement.origin)
-  const mUsed = new Set(aOwn.flatMap((oMovement) => [...('lines' in oMovement ? oMovement.lines.map((oLine) => oLine.product) : []), ...(oMovement.kind === 'sale' && oMovement.customer ? [oMovement.customer] : [])]))
+  const mUsed = new Set(aOwn.flatMap((oMovement) => [...oMovement.lines.map((oLine) => oLine.product), ...(oMovement.kind !== 'purchase' && oMovement.customer ? [oMovement.customer] : [])]))
   const drops = (sTable: Table, aRows: { id: string }[]): Op[] => aRows.filter((oRow) => !mUsed.has(oRow.id)).map((oRow) => ({ kind: 'drop', table: sTable, id: oRow.id, at: after(sTable, oRow.id) }))
   await apply([...drops('movements', oTrial.value.movements), ...drops('products', oTrial.value.products), ...drops('customers', oTrial.value.customers)])
 }

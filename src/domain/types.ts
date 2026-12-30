@@ -58,14 +58,10 @@ export interface Adjustment extends MovementRow {
   /** Units may be negative here, and the price is not used. */
   lines: Line[]
   reason: AdjustReason
+  /** Who a gift was for. */
+  customer: string | null
 }
-export interface CashEntry extends MovementRow {
-  kind: 'cash'
-  amount: Cents
-  /** 'count': the difference found when counting the notes. */
-  reason: 'in' | 'out' | 'count'
-}
-export type Movement = Sale | Purchase | Adjustment | CashEntry
+export type Movement = Sale | Purchase | Adjustment
 
 export interface Settings {
   bizumExtra: Cents
@@ -82,6 +78,8 @@ export interface DataDoc {
   gone: Record<string, string>
   settings: Settings
 }
+
+const KINDS: Movement['kind'][] = ['sale', 'purchase', 'adjust']
 
 export type Table = 'products' | 'customers' | 'movements'
 export type Op =
@@ -112,6 +110,8 @@ export function applyOps(oDoc: DataDoc, aOps: Op[]): DataDoc {
       delete oNext[oOp.table][oOp.id]
       oNext.gone[oOp.id] = oOp.at
     } else {
+      // Written by an older version, with the counts of cash that no longer exist
+      if (oOp.kind === 'movements' && !KINDS.includes(oOp.row.kind)) continue
       const mRows = oNext[oOp.kind] as Record<string, Row>
       if ((mRows[oOp.row.id]?.updatedAt ?? '') > oOp.row.updatedAt || (oNext.gone[oOp.row.id] ?? '') >= oOp.row.updatedAt) continue
       mRows[oOp.row.id] = oOp.row
@@ -144,12 +144,11 @@ const readLines = (vLines: unknown): Line[] =>
 
 const readMovement = (oRaw: Record<string, unknown>, oRow: Row): Movement | null => {
   const oBase = { ...oRow, at: moment(oRaw.at), note: text(oRaw.note) }
-  if (oRaw.kind === 'cash') return { ...oBase, kind: 'cash', amount: whole(oRaw.amount), reason: oRaw.reason === 'in' || oRaw.reason === 'out' ? oRaw.reason : 'count' }
   const aLines = readLines(oRaw.lines)
   if (!aLines.length) return null
   if (oRaw.kind === 'sale') return { ...oBase, kind: 'sale', lines: aLines, customer: text(oRaw.customer) || null, paid: oRaw.paid !== false, method: method(oRaw.method), extra: whole(oRaw.extra) }
   if (oRaw.kind === 'purchase') return { ...oBase, kind: 'purchase', lines: aLines, method: method(oRaw.method) }
-  if (oRaw.kind === 'adjust') return { ...oBase, kind: 'adjust', lines: aLines, reason: (['broken', 'gift', 'own'] as const).find((sReason) => sReason === oRaw.reason) ?? 'count' }
+  if (oRaw.kind === 'adjust') return { ...oBase, kind: 'adjust', lines: aLines, reason: (['broken', 'gift', 'own'] as const).find((sReason) => sReason === oRaw.reason) ?? 'count', customer: text(oRaw.customer) || null }
   return null
 }
 

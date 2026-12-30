@@ -107,7 +107,7 @@ def add_product(oPage, sName, sPrice, iUnits, sCost, oPhoto=None):
         oPage.get_by_role('button', name='Usar foto').click()
         expect(oPage.get_by_role('button', name='Cambiar la foto')).to_be_visible()
     oPage.get_by_label('Nombre').fill(sName)
-    oPage.get_by_label('Precio en efectivo').fill(sPrice)
+    oPage.get_by_label('Precio en cash').fill(sPrice)
     oPage.get_by_role('textbox', name='Unidades').fill(str(iUnits))
     oPage.get_by_label('Te costó cada una').fill(sCost)
     oPage.locator('dialog button[type=submit]').click()
@@ -126,12 +126,21 @@ def fits(oPage):
     assert oPage.evaluate('document.documentElement.scrollWidth <= innerWidth && innerWidth <= visualViewport.width + 1'), oPage.locator('h1').inner_text()
 
 
-def money(oPage, sCash, sOwed=None):
-    aWords = oPage.locator('.money .word')
-    expect(aWords.nth(0)).to_have_text(re.compile(rf'^{sCash}\s€$'))
-    expect(aWords).to_have_count(2 if sOwed else 1)
+def balance(oPage, sBalance, sOwed=None):
+    expect(oPage.locator('.balance-now .sr-only')).to_have_text(re.compile(rf'^{re.escape(sBalance)}\s€$'))
+    expect(oPage.locator('.balance-now b')).to_have_class(re.compile('is-out' if sBalance[0] == '−' else 'is-in'))
+    expect(oPage.locator('.balance .word')).to_have_count(1 if sOwed else 0)
     if sOwed:
-        expect(aWords.nth(1)).to_have_text(re.compile(rf'^{sOwed}\s€$'))
+        expect(oPage.locator('.balance .word')).to_have_text(re.compile(rf'^{sOwed}\s€$'))
+
+
+def move(oPage, sTitle, sLabel, sAmount, sTone=None):
+    """The row of a movement: its label and what it did to the balance, in its colour."""
+    oRow = oPage.locator('.move', has=oPage.locator('b', has_text=re.compile(rf'^{re.escape(sTitle)}$'))).filter(has=oPage.locator('.move-amount', has_text=re.compile(rf'^{re.escape(sAmount)}'))).first
+    expect(oRow.locator('.label-tag')).to_have_text(sLabel)
+    if sTone:
+        expect(oRow.locator('.move-amount')).to_have_class(re.compile(sTone))
+    return oRow
 
 
 with sync_playwright() as p, tempfile.TemporaryDirectory() as sFolder:
@@ -177,12 +186,12 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as sFolder:
     sell(oPage, 'Lima')
     sell(oPage, 'Lima')
     expect(oPage.locator('.toast')).to_contain_text('No quedan más de Lima')
-    expect(oPage.locator('.pay-way', has_text='Efectivo').locator('.sr-only')).to_have_text(re.compile(r'^45\s€$'))
+    expect(oPage.locator('.pay-way', has_text='Cash').locator('.sr-only')).to_have_text(re.compile(r'^45\s€$'))
     expect(oPage.locator('.pay-way', has_text='Bizum').locator('.sr-only')).to_have_text(re.compile(r'^51\s€$'))
     oPage.get_by_label('Buscar o añadir cliente').fill('Carla')
     oPage.get_by_role('button', name='Añadir a Carla').click()
     shot(oPage, 'ticket')
-    pay(oPage, 'Efectivo')
+    pay(oPage, 'Cash')
     expect(oPage.locator('.toast')).to_contain_text('Vendido a Carla')
     units(oPage, 'Mango', 'Quedan 3')
     expect(card(oPage, 'Mango').locator('.low')).to_have_text('3')
@@ -197,7 +206,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as sFolder:
     sell(oPage, 'Mango')
     sell(oPage, 'Lima')
     oPage.locator('.picker').get_by_role('button', name='Carla').click()
-    pay(oPage, 'Efectivo')
+    pay(oPage, 'Cash')
     sell(oPage, 'Sandía')
     pay(oPage, 'Bizum')
     sell(oPage, 'Sandía')
@@ -207,23 +216,35 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as sFolder:
     pay(oPage, 'Me lo debe')
     units(oPage, 'Sandía', 'Quedan 18')
     tab(oPage, 'Movimientos')
-    money(oPage, '45', '12,50')
+    balance(oPage, '−131,50', '12,50')
+    move(oPage, '2 Mango y Lima', 'Cash', '+45', 'is-in')
+    move(oPage, 'Sandía', 'Bizum', '+14,50', 'is-in')
+    move(oPage, 'Sandía', 'Lo debe', '12,50', 'is-none')
+    expect(oPage.locator('.move', has_text='20 Sandía')).to_contain_text(re.compile(r'7\s€/ud'))
+    expect(oPage.locator('.move', has_text='20 Sandía').locator('.move-amount.is-out')).to_have_text(re.compile(r'^−140\s€$'))
     oPage.get_by_role('button', name='Cobrar', exact=True).click()
     oPage.locator('.move-ways').get_by_role('button', name='Bizum').click()
-    money(oPage, '45')
+    balance(oPage, '−117')
     expect(oPage.locator('.toast')).to_contain_text('14,50')
 
-    # 5. The cash: counted, and some taken out
-    oPage.locator('.money .word').first.click()
-    oPage.get_by_label('Lo que has contado').fill('100')
-    oPage.get_by_role('button', name='Dejarlo en').click()
+    # 5. A present: the units leave, the balance stays. The total of the shelf follows
+    tab(oPage, 'Stock')
+    expect(oPage.locator('.top-units')).to_contain_text('21')
+    sell(oPage, 'Sandía')
+    oPage.locator('.picker').get_by_role('button', name='Carla').click()
+    pay(oPage, 'Regalo')
+    expect(oPage.locator('.toast')).to_contain_text('Regalado a Carla: Sandía')
+    units(oPage, 'Sandía', 'Quedan 17')
+    expect(oPage.locator('.top-units .sr-only')).to_have_text('20')
+    tab(oPage, 'Movimientos')
+    balance(oPage, '−117')
+    move(oPage, 'Sandía', 'Regalo', '−1 ud').locator('.move-main').click()
+    expect(oPage.get_by_role('textbox', name='Unidades de Sandía')).to_have_value('1')
+    expect(oPage.locator('dialog .who--chosen')).to_have_text('Carla')
+    oPage.get_by_label('Nota').fill('Por su cumpleaños')
+    oPage.get_by_role('button', name='Guardar').click()
     closed(oPage)
-    money(oPage, '100')
-    oPage.locator('.money .word').first.click()
-    oPage.get_by_label('Cuánto').fill('30')
-    oPage.get_by_role('button', name='Dejarlo en').click()
-    closed(oPage)
-    money(oPage, '70')
+    expect(move(oPage, 'Sandía', 'Regalo', '−1 ud')).to_contain_text('Carla, Por su cumpleaños')
 
     # 6. A purchase by its total, and an attempt to delete units that are already sold
     oPage.get_by_role('button', name='Apuntar compra').click()
@@ -232,12 +253,13 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as sFolder:
     oPage.get_by_role('textbox', name='Unidades de Lima').press('Tab')
     oPage.get_by_label('Total').fill('30')
     expect(oPage.get_by_label('Cada una')).to_have_value('7,50')
-    oPage.get_by_role('radio', name='Efectivo').click()
+    oPage.get_by_role('radio', name='Cash').click()
     shot(oPage, 'purchase')
     oPage.get_by_role('button', name='Apuntar', exact=True).click()
     closed(oPage)
-    money(oPage, '40')
-    oPage.locator('.move-main', has_text='Mango').filter(has_text='Compra').click()
+    balance(oPage, '−147')
+    shot(oPage, 'moves')
+    oPage.locator('.move-main', has_text='Mango').filter(has_text='/ud').click()
     oHold = oPage.locator('dialog .hold')
     oHold.scroll_into_view_if_needed()
     oPage.wait_for_timeout(600)
@@ -303,7 +325,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as sFolder:
     oPhone.set_offline(True)
     sell(oPage, 'Mango')
     sell(oPage, 'Mango')
-    pay(oPage, 'Efectivo')
+    pay(oPage, 'Cash')
     units(oPage, 'Mango', 'Sin unidades')
     expect(oPage.get_by_role('button', name='Sin red')).to_be_visible()
     sell(oDesk, 'Mango')
@@ -336,7 +358,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as sFolder:
     for oEach in (oPage, oDesk):
         oEach.evaluate("window.dispatchEvent(new Event('online'))")
     units(oDesk, 'Lima', 'Quedan 3')
-    units(oPage, 'Sandía', 'Quedan 17')
+    units(oPage, 'Sandía', 'Quedan 16')
 
     # 11. The customer and the figures
     tab(oDesk, 'Clientes')

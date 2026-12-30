@@ -1,9 +1,9 @@
 <script setup lang="ts">
-/* Any movement, new or already written: a sale, a purchase, a correction or some cash. */
+/* Any movement, new or already written: a sale, a purchase or a correction. */
 import { computed, reactive, ref, watch } from 'vue'
 import { dayOf, momentOn, today } from '../../domain/dates'
 import { extraFor, linesTotal, unitsOf } from '../../domain/ledger'
-import { sayMoney, type Cents } from '../../domain/money'
+import { sayMoney } from '../../domain/money'
 import type { AdjustReason, Line, Method, Movement } from '../../domain/types'
 import { mReasons, sayTitle } from '../../domain/words'
 import { notifyUndo } from '../../lib/notice'
@@ -19,17 +19,18 @@ const oEmit = defineEmits<{ done: [] }>()
 const oStart = oProps.draft
 type Way = Method | 'owed' | 'none'
 
-const aLines = ref<Line[]>('lines' in oStart ? oStart.lines.map((oLine) => ({ ...oLine })) : [])
+/** Units that leave are written with a minus, but nobody thinks of «−2 gifts» */
+const iSign = oStart.kind === 'adjust' && oStart.lines.every((oLine) => oLine.units < 0) ? -1 : 1
+const aLines = ref<Line[]>(oStart.lines.map((oLine) => ({ ...oLine, units: oLine.units * iSign })))
 const oForm = reactive({
   day: dayOf(oStart.at), note: oStart.note,
-  customer: oStart.kind === 'sale' ? oStart.customer : null,
+  customer: oStart.kind === 'purchase' ? null : oStart.customer,
   way: (oStart.kind === 'sale' && !oStart.paid ? 'owed' : oStart.kind === 'sale' || oStart.kind === 'purchase' ? (oStart.method ?? 'none') : 'none') as Way,
   extra: oStart.kind === 'sale' ? oStart.extra : 0,
   reason: (oStart.kind === 'adjust' ? oStart.reason : 'count') as AdjustReason,
-  amount: (oStart.kind === 'cash' ? Math.abs(oStart.amount) : null) as Cents | null,
 })
 const aWays = computed<{ value: Way; label: string }[]>(() => [
-  { value: 'cash', label: 'Efectivo' }, { value: 'bizum', label: 'Bizum' },
+  { value: 'cash', label: 'Cash' }, { value: 'bizum', label: 'Bizum' },
   ...(oStart.kind === 'sale' ? [{ value: 'owed' as const, label: 'Lo debe' }] : []),
   // Only where nobody wrote it down: a new one always says how
   ...(oStart.kind === 'purchase' || (oStart.kind === 'sale' && oStart.paid && !oStart.method) ? [{ value: 'none' as const, label: oStart.kind === 'purchase' ? 'Otro' : 'No sé' }] : []),
@@ -45,9 +46,8 @@ const sError = ref('')
 const build = (): Draft<Movement> => {
   const oBase = { id: oStart.id, note: oForm.note.trim(), at: oForm.day === dayOf(oStart.at) ? oStart.at : momentOn(oForm.day), ...(oStart.origin ? { origin: oStart.origin } : {}) }
   const sMethod = oForm.way === 'cash' || oForm.way === 'bizum' ? oForm.way : null
-  if (oStart.kind === 'cash') return { ...oBase, kind: 'cash', reason: oStart.reason, amount: Math.sign(oStart.amount || 1) * (oForm.amount ?? 0) }
   if (oStart.kind === 'purchase') return { ...oBase, kind: 'purchase', lines: aLines.value, method: sMethod }
-  if (oStart.kind === 'adjust') return { ...oBase, kind: 'adjust', lines: aLines.value.filter((oLine) => oLine.units), reason: oForm.reason }
+  if (oStart.kind === 'adjust') return { ...oBase, kind: 'adjust', lines: aLines.value.map((oLine) => ({ ...oLine, units: oLine.units * iSign })), reason: oForm.reason, customer: oForm.reason === 'gift' ? oForm.customer : null }
   return { ...oBase, kind: 'sale', lines: aLines.value, customer: oForm.customer, paid: oForm.way !== 'owed', method: sMethod, extra: oForm.way === 'owed' ? 0 : oForm.extra }
 }
 const refuse = (oShort: ReturnType<typeof store.shortWith>): boolean => {
@@ -56,7 +56,7 @@ const refuse = (oShort: ReturnType<typeof store.shortWith>): boolean => {
 }
 const save = async (): Promise<void> => {
   sError.value = ''
-  if (oStart.kind !== 'cash' && !aLines.value.length) return void (sError.value = 'Elige al menos un producto.')
+  if (!aLines.value.length) return void (sError.value = 'Elige al menos un producto.')
   if (oStart.kind === 'sale' && oForm.way === 'owed' && !oForm.customer) return void (sError.value = 'Elige quién te lo debe.')
   if (!oForm.day) return void (sError.value = 'Falta el día.')
   const oNew = build()
@@ -76,15 +76,14 @@ const remove = async (): Promise<void> => {
 
 <template>
   <form class="stack movement" @submit.prevent="save">
-    <LinesEditor v-if="oStart.kind !== 'cash'" v-model="aLines" :kind="oStart.kind" />
-    <MoneyInput v-else v-model="oForm.amount" label="Importe" />
+    <LinesEditor v-model="aLines" :kind="oStart.kind" />
 
-    <div v-if="oStart.kind === 'sale'" class="field"><span>Cliente</span><CustomerPicker v-model="oForm.customer" /></div>
-    <div v-if="oStart.kind === 'sale' || oStart.kind === 'purchase'" class="field"><span>{{ oStart.kind === 'sale' ? 'Cómo paga' : 'Pagado con' }}</span><SegmentedControl v-model="oForm.way" :options="aWays" label="Forma de pago" small /></div>
+        <div v-if="oStart.kind === 'sale' || oStart.kind === 'purchase'" class="field"><span>{{ oStart.kind === 'sale' ? 'Cómo paga' : 'Pagado con' }}</span><SegmentedControl v-model="oForm.way" :options="aWays" label="Forma de pago" small /></div>
     <fieldset v-if="oStart.kind === 'adjust'" class="reasons">
       <legend class="label">Motivo</legend>
       <label v-for="(sReason, sKey) in mReasons" :key="sKey" class="check"><input v-model="oForm.reason" type="radio" name="movement-reason" :value="sKey" /><span>{{ sReason }}</span></label>
     </fieldset>
+    <div v-if="oStart.kind === 'sale' || (oStart.kind === 'adjust' && oForm.reason === 'gift')" class="field"><span>{{ oStart.kind === 'sale' ? 'Cliente' : 'Para quién' }}</span><CustomerPicker v-model="oForm.customer" /></div>
     <div class="pair">
       <label class="field"><span>Día</span><input v-model="oForm.day" class="input" type="date" :max="today()" /></label>
       <MoneyInput v-if="oStart.kind === 'sale' && oForm.way === 'bizum'" v-model="oForm.extra" label="Extra por Bizum" />

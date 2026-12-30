@@ -28,7 +28,7 @@ const change = (iIndex: number, oChange: Partial<Line>): void => {
 const add = (sProduct: string): void => {
   const oProduct = oDoc.value.products[sProduct]
   const fCost = store.oLedger.value.shelves.get(sProduct)?.unitCost ?? 0
-  aLines.value = [...aLines.value, { product: sProduct, units: oProps.kind === 'adjust' ? -1 : 1, price: oProps.kind === 'sale' ? oProduct.price : oProps.kind === 'purchase' ? Math.round(fCost) : 0 }]
+  aLines.value = [...aLines.value, { product: sProduct, units: 1, price: oProps.kind === 'sale' ? oProduct.price : oProps.kind === 'purchase' ? Math.round(fCost) : 0 }]
   sQuery.value = ''
 }
 const remove = (iIndex: number): void => {
@@ -46,7 +46,7 @@ const setTotal = (iIndex: number, iTotal: Cents | null): void => change(iIndex, 
         <b class="line-name">{{ nameOf(oDoc, oLine.product) }}</b>
         <button type="button" class="icon-button line-remove" :aria-label="`Quitar ${nameOf(oDoc, oLine.product)}`" @click="remove(iIndex)"><AppIcon name="close" :size="20" /></button>
         <div class="line-fields" :class="`line-fields--${kind}`">
-          <div class="field"><span>Unidades</span><StepperInput :model-value="oLine.units" :label="`Unidades de ${nameOf(oDoc, oLine.product)}`" :min="kind === 'adjust' ? -9999 : 1" @update:model-value="change(iIndex, { units: $event })" /></div>
+          <div class="field"><span>Unidades</span><StepperInput :model-value="oLine.units" :label="`Unidades de ${nameOf(oDoc, oLine.product)}`" :min="1" @update:model-value="change(iIndex, { units: $event })" /></div>
           <MoneyInput v-if="kind !== 'adjust'" :model-value="oLine.price" label="Cada una" @update:model-value="change(iIndex, { price: $event ?? 0 })" />
           <MoneyInput v-if="kind === 'purchase'" :model-value="Math.round(oLine.price * oLine.units)" label="Total" @update:model-value="setTotal(iIndex, $event)" />
         </div>

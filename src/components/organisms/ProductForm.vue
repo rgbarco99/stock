@@ -101,7 +101,7 @@ const save = async (bAnother = false): Promise<void> => {
 const sOpen = ref<'' | 'buy' | 'count'>('')
 const oBuy = reactive({ units: 1, cost: null as Cents | null, method: 'none' as Method | 'none' })
 const oCount = reactive({ units: 0, reason: 'count' as AdjustReason })
-const aMethods: { value: Method | 'none'; label: string }[] = [{ value: 'cash', label: 'Efectivo' }, { value: 'bizum', label: 'Bizum' }, { value: 'none', label: 'Otro' }]
+const aMethods: { value: Method | 'none'; label: string }[] = [{ value: 'cash', label: 'Cash' }, { value: 'bizum', label: 'Bizum' }, { value: 'none', label: 'Otro' }]
 const show = (sWhich: 'buy' | 'count'): void => {
   sOpen.value = sOpen.value === sWhich ? '' : sWhich
   oBuy.cost = oShelf.value?.unitCost == null ? null : Math.round(oShelf.value.unitCost)
@@ -119,12 +119,12 @@ const count = async (): Promise<void> => {
   sOpen.value = ''
   if (!iMore) return notify('Ya cuadraba')
   const sMove = crypto.randomUUID()
-  await store.saveMovement({ id: sMove, kind: 'adjust', at: momentOn(today()), note: '', reason: iMore > 0 ? 'count' : oCount.reason, lines: [{ product: oProps.id!, units: iMore, price: 0 }] })
+  await store.saveMovement({ id: sMove, kind: 'adjust', at: momentOn(today()), note: '', reason: iMore > 0 ? 'count' : oCount.reason, customer: null, lines: [{ product: oProps.id!, units: iMore, price: 0 }] })
   notifyUndo(`Ahora hay ${sayUnits(oCount.units)}`, () => store.drop('movements', sMove))
 }
 
 /* --- Leaving the shelf --------------------------------------------------------------------------- */
-const bUsed = computed(() => Object.values(oDoc.value.movements).some((oMovement) => 'lines' in oMovement && oMovement.lines.some((oLine) => oLine.product === oProps.id)))
+const bUsed = computed(() => Object.values(oDoc.value.movements).some((oMovement) => oMovement.lines.some((oLine) => oLine.product === oProps.id)))
 const sFans = computed(() => {
   const aFans = customerFacts(oDoc.value, store.oLedger.value).map((oFacts) => ({ name: oFacts.customer.name, units: oFacts.usual.find((oItem) => oItem.product === oProps.id)?.units ?? 0 })).filter((oFan) => oFan.units).sort((oOne, oOther) => oOther.units - oOne.units)
   return aFans.slice(0, 3).map((oFan) => oFan.name).join(', ')
@@ -157,7 +157,7 @@ const remove = async (): Promise<void> => {
       <div class="stack fields">
         <label class="field"><span>Nombre</span><input ref="oName" v-model="oForm.name" class="input" maxlength="60" autocomplete="off" enterkeyhint="done" /></label>
         <div>
-          <MoneyInput v-model="oForm.price" label="Precio en efectivo" />
+          <MoneyInput v-model="oForm.price" label="Precio en cash" />
           <p v-if="sByBizum && store.oSettings.value.bizumExtra" class="hint by-bizum">Por Bizum, {{ sByBizum }}</p>
         </div>
         <label class="field"><span>Categoría, si quieres</span><input v-model="oForm.category" class="input" maxlength="30" list="categories" autocomplete="off" /><datalist id="categories"><option v-for="sCategory in aCategories" :key="sCategory" :value="sCategory"></option></datalist></label>

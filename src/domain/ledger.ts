@@ -29,7 +29,9 @@ export interface Ledger {
   sales: Map<string, SaleResult>
   /** What broken units, gifts and own use cost, by movement. */
   losses: Map<string, Cents>
-  cash: Cents
+  /** Everything that has been paid to me, and everything I have paid for the stock. */
+  earned: Cents
+  spent: Cents
   owed: Cents
   /** Products sold more times than there were units: two devices sold the last one. */
   short: string[]
@@ -41,13 +43,13 @@ export const saleTotal = (oSale: Pick<Sale, 'lines' | 'extra'>): Cents => linesT
 export const extraFor = (oSettings: Pick<Settings, 'bizumExtra' | 'bizumPer'>, sMethod: Method | null, iUnits: number): Cents =>
   sMethod !== 'bizum' || iUnits <= 0 ? 0 : oSettings.bizumPer === 'unit' ? oSettings.bizumExtra * iUnits : oSettings.bizumExtra
 
-const PRIORITY: Record<Movement['kind'], number> = { purchase: 0, adjust: 1, sale: 2, cash: 3 }
+const PRIORITY: Record<Movement['kind'], number> = { purchase: 0, adjust: 1, sale: 2 }
 export const inOrder = (oDoc: DataDoc): Movement[] =>
   Object.values(oDoc.movements).sort((oOne, oOther) => oOne.at.localeCompare(oOther.at) || PRIORITY[oOne.kind] - PRIORITY[oOther.kind] || oOne.id.localeCompare(oOther.id))
 
 export function buildLedger(oDoc: DataDoc): Ledger {
   const aMovements = inOrder(oDoc)
-  const oLedger: Ledger = { shelves: new Map(), sales: new Map(), losses: new Map(), cash: 0, owed: 0, short: [] }
+  const oLedger: Ledger = { shelves: new Map(), sales: new Map(), losses: new Map(), earned: 0, spent: 0, owed: 0, short: [] }
   // A sale written before its purchase takes the cost of the first purchase there is
   const mFirstCost = new Map<string, Cents>()
   for (const oMovement of aMovements) {
@@ -67,9 +69,7 @@ export function buildLedger(oDoc: DataDoc): Ledger {
   }
 
   for (const oMovement of aMovements) {
-    if (oMovement.kind === 'cash') {
-      oLedger.cash += oMovement.amount
-    } else if (oMovement.kind === 'purchase') {
+    if (oMovement.kind === 'purchase') {
       for (const oLine of oMovement.lines) {
         const oShelf = shelf(oLine.product)
         oShelf.units += oLine.units
@@ -78,7 +78,7 @@ export function buildLedger(oDoc: DataDoc): Ledger {
         oShelf.unitCost = oShelf.units > oLine.units ? oShelf.value / oShelf.units : oLine.price
         oShelf.value = oShelf.units * oShelf.unitCost
       }
-      if (oMovement.method === 'cash') oLedger.cash -= linesTotal(oMovement.lines)
+      oLedger.spent += linesTotal(oMovement.lines)
     } else if (oMovement.kind === 'adjust') {
       let fLost = 0
       for (const oLine of oMovement.lines) {
@@ -101,13 +101,21 @@ export function buildLedger(oDoc: DataDoc): Ledger {
         aByProduct.push({ product: oLine.product, units: oLine.units, income: fIncome, profit: fIncome - fLineCost })
       }
       oLedger.sales.set(oMovement.id, { total: iTotal, units: iUnits, cost: Math.round(fCost), profit: Math.round(iTotal - fCost), byProduct: aByProduct })
-      if (!oMovement.paid) oLedger.owed += iTotal
-      else if (oMovement.method === 'cash') oLedger.cash += iTotal
+      if (oMovement.paid) oLedger.earned += iTotal
+      else oLedger.owed += iTotal
     }
   }
   oLedger.short = [...oLedger.shelves].filter(([sProduct, oShelf]) => oShelf.units < 0 && oDoc.products[sProduct]).map(([sProduct]) => sProduct)
   return oLedger
 }
+
+/** What a movement does to the balance. What is owed does nothing until it is paid. */
+export const moneyOf = (oMovement: Movement): Cents =>
+  oMovement.kind === 'purchase' ? -linesTotal(oMovement.lines) : oMovement.kind === 'sale' && oMovement.paid ? saleTotal(oMovement) : 0
+
+/** Units of everything that is still sold: the total of the shelf. */
+export const shelfUnits = (oDoc: DataDoc, oLedger: Ledger): number =>
+  Object.values(oDoc.products).reduce((iSum, oProduct) => iSum + (oProduct.retired ? 0 : Math.max(0, unitsLeft(oLedger, oProduct.id))), 0)
 
 export const unitsLeft = (oLedger: Ledger, sProduct: string): number => oLedger.shelves.get(sProduct)?.units ?? 0
 

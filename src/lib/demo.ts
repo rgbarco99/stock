@@ -88,7 +88,6 @@ export async function demoDoc(): Promise<DataDoc> {
     aOps.push({ kind: 'products', row: { id: `p${iIndex}`, name: sName, category: sCategory, price: iPrice, photo: await keepPhoto(await paint(aCan), `demo-${iIndex}`), retired: sName === 'Coco', createdAt: at(92), updatedAt: at(0) } })
   }
   aNames.forEach((sName, iIndex) => aOps.push({ kind: 'customers', row: { id: `c${iIndex}`, name: sName, note: '', updatedAt: at(0) } }))
-  move({ kind: 'cash', at: at(93), amount: 20000, reason: 'count' })
   move({ kind: 'purchase', at: at(92), method: 'cash', lines: aCans.slice(0, 7).map(([, , , iCost, iUnits], iIndex) => ({ product: `p${iIndex}`, units: iUnits, price: iCost })) })
   move({ kind: 'purchase', at: at(60), method: null, lines: aCans.slice(7).map(([, , , iCost, iUnits], iIndex) => ({ product: `p${iIndex + 7}`, units: iUnits, price: iCost })) })
 
@@ -117,7 +116,7 @@ export async function demoDoc(): Promise<DataDoc> {
   }
   // What was left over from the plan is settled with a count, as in real life
   const aRest = [...mKeep].map(([sProduct, iKeep]) => ({ product: sProduct, units: iKeep - mLeft.get(sProduct)!, price: 0 })).filter((oLine) => oLine.units)
-  if (aRest.length) move({ kind: 'adjust', at: at(20), reason: 'gift', note: 'Fiesta del barrio', lines: aRest })
+  if (aRest.length) move({ kind: 'adjust', at: at(6), reason: 'gift', customer: 'c2', note: 'Fiesta del barrio', lines: aRest })
   const oDoc = applyOps(emptyDoc(), aOps)
   return { ...oDoc, settings: { ...oDoc.settings, bizumExtra: 50 } }
 }

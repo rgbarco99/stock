@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { columnsFor, layoutFor, markOf } from './collage'
-import { buildLedger, customerFacts, extraFor, frequentCustomers, saleTotal, shelfOrder, unitsLeft } from './ledger'
+import { buildLedger, customerFacts, extraFor, frequentCustomers, moneyOf, saleTotal, shelfOrder, shelfUnits, unitsLeft } from './ledger'
 import { parseMoney, sayMoney, saySigned, typeMoney } from './money'
 import { notMoving, periodFor, runningOut, shelfWorth, summarize } from './stats'
 import { applyOps, emptyDoc, parseDoc, type DataDoc, type Line, type Movement, type Op, type Product } from './types'
@@ -8,7 +8,7 @@ import { applyOps, emptyDoc, parseDoc, type DataDoc, type Line, type Movement, t
 const AT = '2026-12-01T10:00:00.000Z'
 const product = (sId: string, oMore: Partial<Product> = {}): Op => ({ kind: 'products', row: { id: sId, name: sId, price: 1500, category: '', photo: null, retired: false, createdAt: AT, updatedAt: AT, ...oMore } })
 const line = (sProduct: string, iUnits: number, iPrice = 0): Line => ({ product: sProduct, units: iUnits, price: iPrice })
-const move = (oRow: Partial<Movement> & { id: string; kind: Movement['kind'] }): Op => ({ kind: 'movements', row: { at: AT, note: '', updatedAt: AT, ...(oRow.kind === 'sale' ? { customer: null, paid: true, method: 'cash', extra: 0 } : oRow.kind === 'adjust' ? { reason: 'broken' } : { method: null }), ...oRow } as Movement })
+const move = (oRow: Partial<Movement> & { id: string; kind: Movement['kind'] }): Op => ({ kind: 'movements', row: { at: AT, note: '', updatedAt: AT, ...(oRow.kind === 'sale' ? { customer: null, paid: true, method: 'cash', extra: 0 } : oRow.kind === 'adjust' ? { reason: 'broken', customer: null } : { method: null }), ...oRow } as Movement })
 const build = (...aOps: Op[]): DataDoc => applyOps(emptyDoc(), aOps)
 const day = (iDay: number): string => `2026-12-${String(iDay).padStart(2, '0')}T10:00:00.000Z`
 
@@ -61,7 +61,7 @@ describe('getting paid', () => {
     expect([extraFor(oSettings, 'bizum', 3), extraFor(oSettings, 'cash', 3), extraFor(oSettings, null, 3)]).toEqual([600, 0, 0])
     expect(extraFor({ bizumExtra: 200, bizumPer: 'sale' }, 'bizum', 3)).toBe(200)
   })
-  it('keeps the notes apart from Bizum and from what is owed', () => {
+  it('adds up what came in and what went out, and leaves apart what is owed', () => {
     const oLedger = buildLedger(build(
       product('x'),
       move({ id: 'p', kind: 'purchase', lines: [line('x', 10, 850)], method: 'cash' }),
@@ -69,9 +69,9 @@ describe('getting paid', () => {
       move({ id: 'b', kind: 'sale', lines: [line('x', 1, 1500)], method: 'bizum', extra: 200 }),
       move({ id: 'o', kind: 'sale', lines: [line('x', 1, 1500)], method: null, paid: false }),
       move({ id: 'n', kind: 'sale', lines: [line('x', 1, 1500)], method: null }),
-      { kind: 'movements', row: { id: 'k', kind: 'cash', at: AT, note: '', updatedAt: AT, amount: 10000, reason: 'in' } },
+      move({ id: 'g', kind: 'adjust', lines: [line('x', -1)], reason: 'gift' }),
     ))
-    expect(oLedger.cash).toBe(10000 - 8500 + 3000)
+    expect([oLedger.earned, oLedger.spent, oLedger.earned - oLedger.spent]).toEqual([3000 + 1700 + 1500, 8500, -2300])
     expect(oLedger.owed).toBe(1500)
     expect(oLedger.sales.get('b')).toMatchObject({ total: 1700, profit: 850 })
   })
@@ -151,6 +151,8 @@ describe('statistics', () => {
     expect(runningOut(oDoc, oLedger, '2026-12-30').map((oItem) => [oItem.product.id, oItem.units, oItem.days])).toEqual([['fast', 4, 8]])
     expect(notMoving(oDoc, oLedger, '2026-12-30').map((oItem) => [oItem.product.id, oItem.days])).toEqual([['slow', 86]])
     expect(shelfWorth(oDoc, oLedger)).toEqual({ units: 13, cost: 6500, price: 19500 })
+    expect(shelfUnits(oDoc, oLedger)).toBe(8)
+    expect(['p', '2', '3'].map((sId) => moneyOf(oDoc.movements[sId]))).toEqual([-15000, 8500, 0])
   })
   it('leaves what is sold out at the end of the shelf', () => {
     const oShort = build(product('a'), product('b'), move({ id: 'p', kind: 'purchase', lines: [line('b', 1, 1)] }))
@@ -176,6 +178,9 @@ describe('changes from two devices', () => {
     const oStrange = parseDoc({ products: { x: null, y: { name: 3, price: 'a' } }, movements: { m: { kind: 'sale', lines: 'no' }, n: { kind: '?' } }, settings: {} })
     expect(oStrange.products.y).toMatchObject({ name: 'Sin nombre', price: 0 })
     expect(oStrange.movements).toEqual({})
+    // Counts of cash of the first version
+    expect(parseDoc({ movements: { k: { kind: 'cash', amount: 500 } } }).movements).toEqual({})
+    expect(build({ kind: 'movements', row: { id: 'k', kind: 'cash', at: AT, note: '', updatedAt: AT, amount: 500 } } as unknown as Op).movements).toEqual({})
     expect(oStrange.settings.bizumExtra).toBe(200)
   })
 })

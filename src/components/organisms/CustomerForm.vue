@@ -4,7 +4,7 @@ import { computed, reactive, ref } from 'vue'
 import { dayOf, sayAgo, sayShort } from '../../domain/dates'
 import { customerFacts, plain } from '../../domain/ledger'
 import { sayMoney } from '../../domain/money'
-import type { Sale } from '../../domain/types'
+import type { Adjustment, Sale } from '../../domain/types'
 import { nameOf, sayUnits } from '../../domain/words'
 import { notifyUndo } from '../../lib/notice'
 import { store } from '../../lib/store'
@@ -17,7 +17,9 @@ const oEmit = defineEmits<{ done: [] }>()
 const oDoc = store.oDoc
 const oKnown = computed(() => (oProps.id ? oDoc.value.customers[oProps.id] : undefined))
 const oFacts = computed(() => customerFacts(oDoc.value, store.oLedger.value).find((oItem) => oItem.customer.id === oProps.id))
-const aSales = computed(() => (Object.values(oDoc.value.movements).filter((oMovement) => oMovement.kind === 'sale' && oMovement.customer === oProps.id) as Sale[]).sort((oOne, oOther) => Number(oOne.paid) - Number(oOther.paid) || oOther.at.localeCompare(oOne.at)))
+/** What they have bought and what they have been given. What they owe goes first. */
+const isOwed = (oMovement: Sale | Adjustment): boolean => oMovement.kind === 'sale' && !oMovement.paid
+const aSales = computed(() => (Object.values(oDoc.value.movements).filter((oMovement) => oMovement.kind !== 'purchase' && oMovement.customer === oProps.id) as (Sale | Adjustment)[]).sort((oOne, oOther) => Number(isOwed(oOther)) - Number(isOwed(oOne)) || oOther.at.localeCompare(oOne.at)))
 const oForm = reactive({ name: oKnown.value?.name ?? '', note: oKnown.value?.note ?? '' })
 const sError = ref('')
 const oSame = computed(() => Object.values(oDoc.value.customers).find((oCustomer) => oCustomer.id !== oProps.id && plain(oCustomer.name) === plain(oForm.name)))

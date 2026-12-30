@@ -7,7 +7,7 @@ cifrados, en un repositorio privado.
 
 - **Vender:** se toca la foto y se elige cómo paga. Nunca se vende más de lo que hay.
 - **Generar foto:** un toque y queda copiada una imagen con todo lo que se vende, lista para pegar en un chat.
-- **Movimientos, clientes y estadísticas:** compras, ajustes, efectivo, lo que deben y el beneficio.
+- **Movimientos, clientes y estadísticas:** el saldo, compras a su precio por unidad, lo que deben, regalos y el beneficio.
 
 ## Puesta en marcha
 

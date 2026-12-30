@@ -20,8 +20,8 @@ store.ts (base + cola = lo que se ve) → pantallas
 
 ## El stock no se guarda, se suma
 
-Hay cuatro movimientos: venta, compra, ajuste y efectivo. `domain/ledger.ts` los recorre en orden y saca de ahí las unidades,
-el coste, lo que hay en efectivo y lo que deben. Es la misma idea que los documentos de material de SAP.
+Hay tres movimientos: venta, compra y ajuste. `domain/ledger.ts` los recorre en orden y saca de ahí las unidades, el coste, el
+saldo (lo cobrado menos lo gastado en compras) y lo que deben. Es la misma idea que los documentos de material de SAP.
 
 - **Coste:** media ponderada de lo pagado, como el precio medio variable. Una venta saca las unidades al coste medio de ese
   momento. Si se corrige una compra antigua, todo lo de después se rehace.
@@ -42,4 +42,5 @@ un iPhone. `domain/collage.ts` elige las columnas; con 0 unidades pone AGOTADO y
 
 La estantería es gris para que el color lo pongan las fotos. Hay un solo color fuerte, el naranja flúor de las etiquetas de
 precio, y significa siempre lo mismo: esto vende. Cada producto es una pila de cartas tan gruesa como lo que queda. Verde es
-efectivo, azul es Bizum y frambuesa es lo que deben, en todas las pantallas.
+cash, azul es Bizum, rojo es un regalo y ocre es lo que deben, en todas las pantallas. El dinero que entra y el que sale van en un
+verde y un rojo más apagados.

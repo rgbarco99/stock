@@ -2,8 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import AppIcon from './components/atoms/AppIcon.vue'
+import RollNumber from './components/atoms/RollNumber.vue'
 import MovementRow from './components/molecules/MovementRow.vue'
-import CashForm from './components/organisms/CashForm.vue'
 import CustomerForm from './components/organisms/CustomerForm.vue'
 import MorphSheet from './components/organisms/MorphSheet.vue'
 import MovementForm from './components/organisms/MovementForm.vue'
@@ -13,8 +13,9 @@ import SaleTicket from './components/organisms/SaleTicket.vue'
 import SettingsForm from './components/organisms/SettingsForm.vue'
 import TabBar from './components/organisms/TabBar.vue'
 import { dayOf, today } from './domain/dates'
-import { inOrder } from './domain/ledger'
+import { inOrder, shelfUnits } from './domain/ledger'
 import { plural, sayMoney } from './domain/money'
+import { sayUnits } from './domain/words'
 import { dismiss, notify, oNotice } from './lib/notice'
 import { session } from './lib/session'
 import { store } from './lib/store'
@@ -38,13 +39,14 @@ watch(bInside, (bNow) => {
 }, { immediate: true })
 
 const mTitles = { stock: 'Stock', moves: 'Movimientos', people: 'Clientes', stats: 'Estadísticas' }
+/** Everything there is on the shelf, beside the name of the place. */
+const iUnits = computed(() => shelfUnits(oDoc.value, oLedger.value))
 const bSelling = computed(() => ticket.iUnits.value > 0)
 
 /* --- Sheets ------------------------------------------------------------------------------------- */
 const mTitlesOf: { [K in keyof Sheets]: (oPayload: Sheets[K]) => string } = {
   product: ({ id: sId }) => (sId ? (oDoc.value.products[sId]?.name ?? 'Producto') : 'Producto nuevo'),
-  movement: ({ draft: oDraft, isNew: bNew }) => ({ sale: 'Venta', purchase: bNew ? 'Apuntar compra' : 'Compra', adjust: 'Ajuste de stock', cash: 'Efectivo' })[oDraft.kind],
-  cash: () => 'Efectivo',
+  movement: ({ draft: oDraft, isNew: bNew }) => ({ sale: 'Venta', purchase: bNew ? 'Apuntar compra' : 'Compra', adjust: 'Ajuste de stock' })[oDraft.kind],
   customer: ({ id: sId }) => (sId ? (oDoc.value.customers[sId]?.name ?? 'Cliente') : 'Cliente nuevo'),
   studio: () => 'Foto para enviar',
   settings: () => 'Ajustes',
@@ -104,7 +106,8 @@ onBeforeUnmount(() => {
   <div v-else class="app" :class="{ 'is-selling': bSelling && sTab === 'stock', 'has-side': bWide && sTab === 'stock' }" :style="{ '--keyboard': `${iKeyboard}px` }">
     <header class="top">
       <h1 :class="{ 'sr-only': bWide }">{{ mTitles[sTab] }}</h1>
-      <TabBar v-if="bWide" class="top-tabs" />
+      <p v-if="!bWide && sTab === 'stock' && bReady" class="top-units"><RollNumber instant class="figure" :value="iUnits.toLocaleString('es-ES')" /> {{ sayUnits(iUnits).replace(/^\S+ /, '') }}</p>
+      <TabBar v-if="bWide" class="top-tabs" :units="bReady ? iUnits : undefined" />
       <span class="top-space"></span>
       <button v-if="oSync.loud" type="button" class="top-sync" :aria-label="oSync.text" @click="sStatus === 'error' ? notify(sError) : store.sync()"><AppIcon :name="oSync.icon" :size="20" /><span>{{ oSync.text }}</span></button>
       <span v-else class="sr-only" role="status">{{ oSync.text }}</span>
@@ -140,7 +143,6 @@ onBeforeUnmount(() => {
       <template #default="{ close }">
         <ProductForm v-if="oSheet?.name === 'product'" :id="oSheet.payload.id" @done="close()" />
         <MovementForm v-else-if="oSheet?.name === 'movement'" :draft="oSheet.payload.draft" :is-new="oSheet.payload.isNew" @done="close()" />
-        <CashForm v-else-if="oSheet?.name === 'cash'" @done="close()" />
         <CustomerForm v-else-if="oSheet?.name === 'customer'" :id="oSheet.payload.id" @done="close()" />
         <PhotoStudio v-else-if="oSheet?.name === 'studio'" />
         <SettingsForm v-else-if="oSheet?.name === 'settings'" @done="close()" />
@@ -166,6 +168,8 @@ onBeforeUnmount(() => {
 .app.is-selling { padding-bottom: calc(var(--dock) + 296px); }
 .top { display: flex; align-items: center; min-height: 56px; }
 .top h1 { font-size: var(--t-display); padding-top: 4px; }
+.top-units { margin-left: 12px; padding-top: 6px; line-height: 1; color: var(--ink-soft); white-space: nowrap; }
+.top-units .figure { font-size: 1.75rem; color: var(--ink); }
 .top-space { flex: 1; }
 .top-sync { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; font-size: var(--t-small); font-weight: 600; white-space: nowrap; }
 .top-settings { margin-right: -12px; }

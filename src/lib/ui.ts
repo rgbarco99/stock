@@ -8,14 +8,13 @@ export type Tab = 'stock' | 'moves' | 'people' | 'stats'
 export interface Sheets {
   product: { id: string | null }
   movement: { draft: Draft<Movement>; isNew: boolean }
-  cash: Record<string, never>
   customer: { id: string | null }
   studio: Record<string, never>
   settings: Record<string, never>
 }
 export const sTab = ref<Tab>('stock')
 /** What Movimientos shows: everything, one kind, or what is owed. */
-export type MovesFilter = 'all' | 'sale' | 'owed' | 'purchase' | 'other'
+export type MovesFilter = 'all' | 'sale' | 'owed' | 'purchase' | 'adjust'
 export const sMovesFilter = ref<MovesFilter>('all')
 
 type Opener = <K extends keyof Sheets>(sSheet: K, oPayload: Sheets[K], oFrom: HTMLElement) => void

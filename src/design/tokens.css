@@ -44,7 +44,11 @@
   /* Money, always the same colour for the same thing */
   --cash: #0b7f4c;
   --bizum: #2563d9;
-  --debt: #a8326f;
+  --debt: #9a5c00;
+  --gift: #b3231b;
+  /* In the lists: enough to tell them apart at a glance, not enough to shout */
+  --money-in: #2f6d4e;
+  --money-out: #a0463f;
   --cost: #a3abb7;
   --danger: #b3231b;
   --focus: #0f5fd7;
@@ -106,7 +110,10 @@
     --tag-hover: #ff8468;
     --cash: #45c48b;
     --bizum: #82aeff;
-    --debt: #f391bf;
+    --debt: #e5ae5a;
+  --gift: #ff958b;
+  --money-in: #8fcbab;
+  --money-out: #e6a59f;
     --cost: #64707f;
     --danger: #ff958b;
     --focus: #8ab4ff;
@@ -130,7 +137,10 @@
   --tag-hover: #ff8468;
   --cash: #45c48b;
   --bizum: #82aeff;
-  --debt: #f391bf;
+  --debt: #e5ae5a;
+  --gift: #ff958b;
+  --money-in: #8fcbab;
+  --money-out: #e6a59f;
   --cost: #64707f;
   --danger: #ff958b;
   --focus: #8ab4ff;

@@ -4,7 +4,7 @@ import { computed, reactive } from 'vue'
 import { extraFor, linesTotal, unitsLeft, unitsOf } from '../domain/ledger'
 import type { Cents } from '../domain/money'
 import type { Draft } from './store'
-import type { Line, Method, Product, Sale } from '../domain/types'
+import type { Adjustment, Line, Method, Product, Sale } from '../domain/types'
 import { store } from './store'
 
 const oState = reactive<{ lines: Line[]; customer: string | null }>({ lines: [], customer: null })
@@ -51,4 +51,15 @@ async function charge(sMethod: Method | null): Promise<Draft<Sale>> {
   return oSale
 }
 
-export const ticket = { oState, iUnits, inTicket, left, add, setUnits, setPrice, clear, totalBy, charge }
+/** Nobody pays: the units leave the shelf, and who took them stays written down. */
+async function give(): Promise<Draft<Adjustment>> {
+  const oGift: Draft<Adjustment> = {
+    id: crypto.randomUUID(), kind: 'adjust', reason: 'gift', at: new Date().toISOString(), note: '',
+    lines: oState.lines.map((oLine) => ({ product: oLine.product, units: -oLine.units, price: 0 })), customer: oState.customer,
+  }
+  clear()
+  await store.saveMovement(oGift)
+  return oGift
+}
+
+export const ticket = { oState, iUnits, inTicket, left, add, setUnits, setPrice, clear, totalBy, charge, give }

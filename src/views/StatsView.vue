@@ -34,7 +34,7 @@ const sAgainst = computed(() => {
 })
 const fMargin = computed(() => (oSum.value.income ? (oSum.value.profit / oSum.value.income) * 100 : 0))
 const oWorth = computed(() => shelfWorth(oDoc.value, oLedger.value))
-const aWays = computed(() => ([['cash', 'Efectivo', oSum.value.cash], ['bizum', 'Bizum', oSum.value.bizum], ['debt', 'Te lo deben', oSum.value.owed], ['cost', 'Sin apuntar', oSum.value.unsaid]] as [string, string, number][]).filter(([, , iAmount]) => iAmount > 0))
+const aWays = computed(() => ([['cash', 'Cash', oSum.value.cash], ['bizum', 'Bizum', oSum.value.bizum], ['debt', 'Te lo deben', oSum.value.owed], ['cost', 'Sin apuntar', oSum.value.unsaid]] as [string, string, number][]).filter(([, , iAmount]) => iAmount > 0))
 const aBest = computed(() => oSum.value.best.slice(0, 6))
 const iMost = computed(() => Math.max(1, ...aBest.value.map((oItem) => oItem.profit)))
 const aOut = computed(() => runningOut(oDoc.value, oLedger.value).slice(0, 5))
@@ -69,7 +69,7 @@ const aStill = computed(() => notMoving(oDoc.value, oLedger.value).slice(0, 5))
 
     <section class="panel">
       <h3>En la estantería</h3>
-      <p v-if="oWorth.units" class="told">Tienes {{ sayUnits(oWorth.units) }} que te costaron <b>{{ sayMoney(oWorth.cost) }}</b>. Si lo vendes todo en efectivo serán <b>{{ sayMoney(oWorth.price) }}</b>, {{ sayMoney(oWorth.price - oWorth.cost) }} de beneficio.</p>
+      <p v-if="oWorth.units" class="told">Tienes {{ sayUnits(oWorth.units) }} que te costaron <b>{{ sayMoney(oWorth.cost) }}</b>. Si lo vendes todo en cash serán <b>{{ sayMoney(oWorth.price) }}</b>, {{ sayMoney(oWorth.price - oWorth.cost) }} de beneficio.</p>
       <p v-else class="hint">No queda nada por vender.</p>
       <p v-if="oSum.spent" class="hint">En compras, {{ saySigned(-oSum.spent) }} en este periodo.</p>
     </section>

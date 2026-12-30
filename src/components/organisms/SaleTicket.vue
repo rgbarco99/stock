@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/* The sale under way. The two ways of paying are the buttons that finish it, each with what
+/* What is leaving the shelf. The two ways of paying are the buttons that finish it, each with what
    it comes to: choosing and confirming are the same tap. */
 import { computed, ref, watch } from 'vue'
 import { sayMoney } from '../../domain/money'
@@ -36,7 +36,13 @@ const charge = async (sMethod: Method | null): Promise<void> => {
   const oSale = await ticket.charge(sMethod)
   const sWho = customerName(oDoc.value, oSale.customer)
   const sTotal = sayMoney(store.oLedger.value.sales.get(oSale.id)?.total ?? 0)
-  notifyUndo(sMethod ? `Vendido${sWho ? ` a ${sWho}` : ''}: ${sTotal} ${sMethod === 'cash' ? 'en efectivo' : 'por Bizum'}` : `Apuntado: ${sWho} te debe ${sTotal}`, () => store.drop('movements', oSale.id))
+  notifyUndo(sMethod ? `Vendido${sWho ? ` a ${sWho}` : ''}: ${sTotal} ${sMethod === 'cash' ? 'en cash' : 'por Bizum'}` : `Apuntado: ${sWho} te debe ${sTotal}`, () => store.drop('movements', oSale.id))
+}
+const give = async (): Promise<void> => {
+  tick(18)
+  const oGift = await ticket.give()
+  const sWho = customerName(oDoc.value, oGift.customer)
+  notifyUndo(`Regalado${sWho ? ` a ${sWho}` : ''}: ${sayLines(oDoc.value, oGift.lines)}`, () => store.drop('movements', oGift.id))
 }
 </script>
 
@@ -63,9 +69,10 @@ const charge = async (sMethod: Method | null): Promise<void> => {
     <p v-if="bAskWho" class="ticket-ask" role="alert">Elige quién te lo debe</p>
 
     <div class="pay">
-      <button type="button" class="pay-way" @click="charge('cash')"><span><AppIcon name="cash" :size="20" />Efectivo</span><b class="figure"><RollNumber instant :value="sayMoney(ticket.totalBy('cash'))" /></b></button>
+      <button type="button" class="pay-way" @click="charge('cash')"><span><AppIcon name="cash" :size="20" />Cash</span><b class="figure"><RollNumber instant :value="sayMoney(ticket.totalBy('cash'))" /></b></button>
       <button type="button" class="pay-way" @click="charge('bizum')"><span><AppIcon name="phone" :size="20" />Bizum</span><b class="figure"><RollNumber instant :value="sayMoney(ticket.totalBy('bizum'))" /></b></button>
-      <button type="button" class="pay-way pay-way--owed" @click="charge(null)"><AppIcon name="clock" :size="22" />Me lo debe</button>
+      <button type="button" class="pay-way pay-way--quiet" @click="charge(null)"><AppIcon name="clock" :size="22" />Me lo debe</button>
+      <button type="button" class="pay-way pay-way--quiet" @click="give"><AppIcon name="gift" :size="22" />Regalo</button>
     </div>
   </section>
 </template>
@@ -93,13 +100,13 @@ const charge = async (sMethod: Method | null): Promise<void> => {
 .pay-way span:first-child { display: inline-flex; align-items: center; gap: 6px; line-height: 1.2; }
 .pay-way b { font-size: 1.875rem; }
 .pay-way:active { transform: scale(0.965); }
-.pay-way--owed { grid-column: 1 / -1; grid-auto-flow: column; justify-content: center; align-items: center; gap: var(--s-1); min-height: 44px; background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
+.pay-way--quiet { grid-auto-flow: column; justify-content: center; align-items: center; gap: var(--s-1); min-height: 44px; background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
 .ticket--wide { border-radius: var(--r-panel); padding: var(--s-2); box-shadow: var(--shadow-lift); --edge: 16px; gap: 12px; }
 .ticket--wide .ticket-lines { max-height: 44vh; }
 .ticket--wide .ticket-lines li { grid-template-columns: minmax(0, 1fr) auto 84px; }
 .ticket--wide :deep(.picker) { flex-wrap: wrap; overflow: visible; }
 @media (hover: hover) and (pointer: fine) {
   .pay-way:hover { background: var(--tag-hover); }
-  .pay-way--owed:hover { background: var(--paper-hover); }
+  .pay-way--quiet:hover { background: var(--paper-hover); }
 }
 </style>
