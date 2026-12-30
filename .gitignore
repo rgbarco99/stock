@@ -1,0 +1,8 @@
+node_modules
+dist
+*.local
+.DS_Store
+# Never commit a personal export
+stock-*.json
+notion-*.json
+__pycache__/
