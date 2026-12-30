@@ -26,7 +26,8 @@ class FakeGitHub:
     def __init__(self):
         self.mFiles, self.aCommits = {}, []
         self.bPrivate = False
-        self.aHold = None  # requests of another device, kept waiting to force a crash
+        self.bLate = False  # Pages has not published the access file
+        self.bLimited = False  # GitHub does not answer without a token
 
     def handle(self, oRoute):
         oRequest = oRoute.request
@@ -34,7 +35,11 @@ class FakeGitHub:
         answer = lambda iStatus, oBody=None, **mMore: oRoute.fulfill(status=iStatus, headers={**oHeaders, **mMore}, body='' if oBody is None else json.dumps(oBody))
         if oRequest.method == 'OPTIONS':
             return answer(204)
-        if oRequest.headers.get('authorization') != 'Bearer github_pat_prueba':
+        # Anyone can read the public repository
+        bPublic = oRequest.method == 'GET' and f'/{REPO}/contents/' in oRequest.url and 'authorization' not in oRequest.headers
+        if bPublic and self.bLimited:
+            return answer(403, {'message': 'API rate limit exceeded'})
+        if not bPublic and oRequest.headers.get('authorization') != 'Bearer github_pat_prueba':
             return answer(401, {'message': 'Bad credentials'})
         sPath = oRequest.url.split(f'/repos/{OWNER}/')[1].split('?')[0]
         if '/contents/' not in sPath:
@@ -67,7 +72,7 @@ def device(oBrowser, oGitHub, **mOptions):
     oContext.route('https://api.github.com/**', oGitHub.handle)
 
     def auth(oRoute):
-        oFile = oGitHub.mFiles.get(f'{REPO}/contents/public/config/{AUTH}')
+        oFile = None if oGitHub.bLate else oGitHub.mFiles.get(f'{REPO}/contents/public/config/{AUTH}')
         oRoute.fulfill(status=200 if oFile else 404, body=oFile['bytes'] if oFile else '')
     oContext.route(re.compile(rf'localhost.*/config/{re.escape(AUTH)}'), auth)
     return oContext, oPage
@@ -393,6 +398,38 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as sFolder:
         if sTab == 'Estadísticas':
             oOther.get_by_role('radio', name='Todo').click()
             fits(oOther)
+
+    # 14. Pages without the access file: a new device goes in all the same, and nobody is asked to start again
+    oGitHub.bLate = True
+    sBefore = oGitHub.mFiles[f'{REPO}/contents/public/config/{AUTH}']['sha']
+    oFourth, oLate = device(oBrowser, oGitHub)
+    oLate.goto(BASE)
+    oLate.get_by_label('Contraseña').fill(NEW_PASSWORD)
+    oLate.get_by_role('button', name='Entrar').click()
+    units(oLate, 'Lima', 'Quedan 3')
+    oGitHub.bLimited = True
+    oFifth, oLost = device(oBrowser, oGitHub)
+    oLost.goto(BASE)
+    expect(oLost.get_by_role('button', name='Entrar')).to_be_visible()
+    expect(oLost.get_by_text('Primera vez')).to_have_count(0)
+    assert oGitHub.mFiles[f'{REPO}/contents/public/config/{AUTH}']['sha'] == sBefore
+
+    # 15. Two devices asking for the first password at once: the second one cannot replace the key of the first
+    oFresh = FakeGitHub()
+    oFresh.bPrivate = True
+    aFirst = [device(oBrowser, oFresh)[1] for _ in range(2)]
+    for oEach in aFirst:
+        oEach.goto(BASE)
+        oEach.get_by_label('Contraseña, 12').fill(PASSWORD)
+        oEach.get_by_label('Repítela').fill(PASSWORD)
+        oEach.get_by_label('Token').fill('github_pat_prueba')
+    aFirst[0].get_by_role('button', name='Empezar').click()
+    expect(aFirst[0].locator('.access-code')).to_be_visible()
+    sKept = oFresh.mFiles[f'{REPO}/contents/public/config/{AUTH}']['sha']
+    aFirst[1].get_by_role('button', name='Empezar').click()
+    expect(aFirst[1].get_by_role('alert')).to_contain_text('Ya habías puesto una contraseña')
+    expect(aFirst[1].get_by_role('button', name='Entrar')).to_be_visible()
+    assert oFresh.mFiles[f'{REPO}/contents/public/config/{AUTH}']['sha'] == sKept
 
     aErrors = oPage.aErrors + oDesk.aErrors + oOther.aErrors
     assert not aErrors, aErrors
