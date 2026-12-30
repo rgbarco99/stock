@@ -22,6 +22,7 @@ const iPicked = computed(() => ticket.inTicket(oProps.product.id))
 const iLeft = computed(() => Math.max(0, oProps.units - iPicked.value))
 const iBehind = computed(() => Math.min(4, Math.max(0, iLeft.value - 1)))
 const bOut = computed(() => oProps.units <= 0)
+const sUnits = computed(() => (oProps.product.retired ? 'Ya no se vende' : bOut.value ? 'Sin unidades' : iLeft.value === 1 ? 'Queda 1' : `Quedan ${iLeft.value}`))
 const sLabel = computed(() => (oProps.product.retired ? `${oProps.product.name}, ya no se vende` : bOut.value ? `${oProps.product.name}, agotado` : `Vender ${oProps.product.name}, ${sayMoney(oProps.product.price)}, quedan ${iLeft.value}${iPicked.value ? `, ${iPicked.value} en la venta` : ''}`))
 
 const sell = (oEvent: Event): void => {
@@ -40,7 +41,7 @@ const sell = (oEvent: Event): void => {
 <template>
   <article class="card" :class="{ 'is-out': bOut, 'is-picked': iPicked, 'is-refused': bRefused, 'is-retired': product.retired }">
     <button type="button" class="card-sell" :aria-label="sLabel" :aria-disabled="bOut && !product.retired" data-morph="paper" @click="sell">
-      <span class="pile">
+      <span class="pile" aria-hidden="true">
         <TransitionGroup name="edge"><i v-for="iLayer in iBehind" :key="iLayer" class="edge" :style="{ '--n': iLayer }"></i></TransitionGroup>
         <span ref="oFace" class="face"><ProductPhoto :photo="product.photo" :name="product.name" /></span>
         <span v-if="bOut && !product.retired" class="out print">Agotado</span>
@@ -49,9 +50,9 @@ const sell = (oEvent: Event): void => {
         <Transition name="pop"><span v-if="iPicked" :key="iPicked" class="picked figure">{{ iPicked }}</span></Transition>
       </span>
     </button>
-    <button type="button" class="card-info" :aria-label="`Abrir ${product.name}`" @click="openSheet('product', { id: product.id }, from($event))">
+    <button type="button" class="card-info" :aria-label="`${product.name}, ${sUnits}, abrir`" @click="openSheet('product', { id: product.id }, from($event))">
       <span class="card-name">{{ product.name }}</span>
-      <span class="card-units">{{ product.retired ? 'Ya no se vende' : bOut ? 'Sin unidades' : `Quedan ${iLeft}` }}</span>
+      <span class="card-units">{{ sUnits }}</span>
       <AppIcon name="dots" :size="20" />
     </button>
   </article>

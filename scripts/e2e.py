@@ -111,7 +111,7 @@ def add_product(oPage, sName, sPrice, iUnits, sCost, oPhoto=None):
 
 card = lambda oPage, sName: oPage.locator('.card', has=oPage.get_by_text(sName, exact=True))
 sell = lambda oPage, sName: card(oPage, sName).locator('.card-sell').click()
-units = lambda oPage, sName, sText: expect(card(oPage, sName).locator('.card-units')).to_have_text(sText)
+units = lambda oPage, sName, sText: expect(card(oPage, sName).locator('.card-units')).to_have_text('Queda 1' if sText == 'Quedan 1' else sText)
 tab = lambda oPage, sName: oPage.get_by_role('navigation').get_by_role('button', name=sName).click()
 pay = lambda oPage, sName: oPage.locator('.pay-way', has_text=sName).click()
 
